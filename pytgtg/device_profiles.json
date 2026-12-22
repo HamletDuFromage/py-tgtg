@@ -1,0 +1,52 @@
+{
+    "pixel_7_pro": {
+        "model": "Pixel 7 Pro",
+        "os_release": "14",
+        "os_name": "UPSIDE_DOWN_CAKE",
+        "sdk_int": "34",
+        "build": "UQ1A.240105.004",
+        "screen_x": "1440",
+        "screen_y": "3120",
+        "screen_d": "3.5"
+    },
+    "redmi_note_14_pro_5g": {
+        "model": "24090RA29G",
+        "os_release": "16",
+        "os_name": "BAKLAVA",
+        "sdk_int": "36",
+        "build": "BP2A.250605.031.A3",
+        "screen_x": "1220",
+        "screen_y": "2712",
+        "screen_d": "3.0"
+    },
+    "galaxy_s24_ultra": {
+        "model": "SM-S928B",
+        "os_release": "14",
+        "os_name": "UPSIDE_DOWN_CAKE",
+        "sdk_int": "34",
+        "build": "S928BXXS3AXFC",
+        "screen_x": "1440",
+        "screen_y": "3120",
+        "screen_d": "3.5"
+    },
+    "galaxy_s25": {
+        "model": "SM-S931B",
+        "os_release": "15",
+        "os_name": "VANILLA_ICE_CREAM",
+        "sdk_int": "35",
+        "build": "S931BXXU1AYB4",
+        "screen_x": "1080",
+        "screen_y": "2340",
+        "screen_d": "3.0"
+    },
+    "galaxy_a56": {
+        "model": "SM-A566B",
+        "os_release": "15",
+        "os_name": "VANILLA_ICE_CREAM",
+        "sdk_int": "35",
+        "build": "A566BXXU3AYDK",
+        "screen_x": "1080",
+        "screen_y": "2340",
+        "screen_d": "2.8125"
+    }
+}

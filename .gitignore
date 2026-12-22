@@ -1,3 +1,4 @@
 __pycache__/
 *.log
 *.json
+!pytgtg/device_profiles.json
