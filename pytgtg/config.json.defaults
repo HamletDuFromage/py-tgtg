@@ -5,19 +5,17 @@
         },
         "session": {},
         "deviceType": "ANDROID",
+        "device_profile": "pixel_7_pro",
+        "datadome": "",
         "headers": {
-            "user-agent": "TGTG/23.1.11 Dalvik/2.1.0 (Linux; U; Android 9; Nexus 5 Build/M4B30Z)",
-            "content-type": "application/json; charset=utf-8",
+            "user-agent": "TGTG/26.12.0 Dalvik/2.1.0 (Linux; U; Android 14; Pixel 7 Pro Build/UQ1A.240105.004)",
             "accept": "application/json",
+            "content-type": "application/json; charset=utf-8",
             "accept-language": "en-US",
             "host": "api.toogoodtogo.com",
             "accept-encoding": "gzip",
             "x-24hourformat": "false",
             "x-timezoneoffset": "+00:00"
-        },
-        "params": {
-            "responseType": "json",
-            "resolveBodyOnly": true
         }
     },
     "origin": {

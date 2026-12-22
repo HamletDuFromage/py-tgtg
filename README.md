@@ -22,6 +22,17 @@ It requires that you provide your bot's token as an environnement variable (`TGT
 - Watch for available magic bags with `/watch [watch_interval]`
 - Plenty of other commands are available too. 
 
+## Device Profiles & DataDome
+
+Android device profiles used for both the `User-Agent` header and the DataDome SDK payload live in `pytgtg/device_profiles.json` (loaded by `pytgtg/device.py`). Keeping them paired avoids impossible device/OS/build mismatches that trigger DataDome blocks.
+
+When refreshing or adding profiles, verify real values from:
+
+- **Android build IDs, codenames (`os_name`), and API levels (`sdk_int`)**: https://source.android.com/docs/setup/reference/build-numbers
+- **Google Pixel builds**: https://developers.google.com/android/images
+- **Samsung firmware builds (`SM-*`)**: https://www.sammobile.com/firmwares/
+- **Device model codes & screen resolution/density** (`screen_d ≈ dpi / 160`): https://www.gsmarena.com/
+
 ### Like the app?
 - Liberapay : <a href="https://liberapay.com/HamletDuFromage/donate"><img alt="Donate using Liberapay" src="https://liberapay.com/assets/widgets/donate.svg"></a>
 - BTC: `1CoFc1bY5AHLP6Noe1zmqnJnp7ZWBxyo79`

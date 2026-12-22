@@ -32,6 +32,8 @@ MAX_REQUESTS_PHOTO_ID = "AgACAgQAAxkDAAIE_WKTbr9hZFdYN9atFpB_inbKLJBcAAJVrjEbvMu
 MAX_FAILED_REQUESTS = 3
 
 DEFAULT_WATCH_INTERVAL = 15.0
+FORBIDDEN_BACKOFF_BASE = 60.0
+FORBIDDEN_BACKOFF_MAX = 600.0
 
 RESURECTION_INTERVAL = 300
 
@@ -85,6 +87,7 @@ class User:
         self.watch_interval = DEFAULT_WATCH_INTERVAL
         self.watcher: asyncio.Task
         self.seen = {}
+        self.forbidden_count = 0
         self.api = self.getApi(self.config_fname)
         self.setConfigDefaults()
         self.watching = self.api.config.get("watching", False)
@@ -255,18 +258,23 @@ class TooGoodToGoTelegram:
                 logging.error(f"Bad request: {error.response.text}")
                 return True
             elif type(error) == TgtgForbiddenError:
+                user.forbidden_count += 1
                 if error.captcha:
                     message = f"Encountered a captcha. Try /refresh\n\nIf this error persists, open the captcha link, open the network tab of your browser console, solve the captcha and copy the response containing the datadome cookie and paste it after the command /set_datadome\n\n{self.createHyperlink(error.captcha, error.captcha[:50] + '…')}"
                     await self.application.bot.send_message(chat_id=user.chat_id, text=message, parse_mode=constants.ParseMode.HTML, disable_notification=True)
-                    if "/refresh" not in error.endpoint:
-                        await self.refresh_token(user)
-                    return True
-        except:
-            logging.error(f"Unexpected handleError error for {user.chat_id}: {error}")
+                return True
+        except Exception as exc:
+            logging.error(f"Unexpected handleError error for {user.chat_id}: {error} ({exc!r})")
         return False
 
     def randMultiplier(self) -> float:
         return 1 + random.randint(-100, 100)/1000
+
+    def forbiddenBackoff(self, user: User) -> float:
+        return min(
+            FORBIDDEN_BACKOFF_BASE * (2 ** max(user.forbidden_count - 1, 0)),
+            FORBIDDEN_BACKOFF_MAX,
+        )
 
     def getUnixPickupInterval(self, pickup_interval: dict[str, str]) -> tuple[int, int]:
         start = int(datetime.datetime.timestamp(parser.parse(pickup_interval["start"])))
@@ -301,7 +309,6 @@ class TooGoodToGoTelegram:
         if user.api.failed_requests >= MAX_FAILED_REQUESTS:
             await self.application.bot.send_photo(chat_id=user.chat_id, photo=MAX_REQUESTS_PHOTO_ID, caption=f"Too many requests have failed (more than {MAX_FAILED_REQUESTS}). Stopping for now.")
             user.api.failed_requests = 0
-            await self.refresh_token(user)
             return True
         if user.api.requests_count % MODULO_REQUESTS_TO_LOG == 0:
             logging.info(f"Chat {user.chat_id} has been sending {user.api.requests_count} consecutive successful requests")
@@ -324,9 +331,11 @@ class TooGoodToGoTelegram:
     async def watchLoop(self, user: User) -> None:
         while user.shouldWatch() and not await self.exceedQuota(user):
             start = datetime.datetime.now()
+            hit_forbidden = False
             try:
                 text = ""
                 matches = user.getMatches(user.targets)
+                user.forbidden_count = 0
                 for item_id, match in matches.items():
                     available = match.get("available")
                     purchase_end = match.get("purchase_end")
@@ -337,10 +346,12 @@ class TooGoodToGoTelegram:
                 if text:
                     await self.sendPinnedMessage(chat_id=user.chat_id, text=text, parse_mode=constants.ParseMode.HTML, pinned=user.telegram_config.get("pinning"), email=user.telegram_config.get("email_notifications"))
             except TgtgConnectionError as error:
+                hit_forbidden = type(error) == TgtgForbiddenError
                 await self.handleError(error, user, True)
             except Exception as e:
                 logging.error(f"Unexpected error in watchLoop for {user.chat_id}: {e}")
-            sleep_time = max(user.watch_interval - (datetime.datetime.now() - start).total_seconds(), 0)
+            base_sleep = self.forbiddenBackoff(user) if hit_forbidden else user.watch_interval
+            sleep_time = max(base_sleep - (datetime.datetime.now() - start).total_seconds(), 0)
             await asyncio.sleep(sleep_time * self.randMultiplier())
         await self.stop_watcher(user)
 
@@ -366,9 +377,11 @@ class TooGoodToGoTelegram:
     async def create_watcher(self, user: User, resurection: bool=False) -> None:
         if user.watching:
             if hasattr(user, "watcher") == False or user.watcher.done():
-                if resurection:
+                if resurection and user.api.needsTokenRefresh():
+                    logging.info(f"Resurecting watcher for {user.chat_id} (refreshing expired token)")
+                    await self.refresh_token(user, silent=True, force=True, update_device=False)
+                elif resurection:
                     logging.info(f"Resurecting watcher for {user.chat_id}")
-                    await self.refresh_token(user, silent=True)
                 user.watcher = asyncio.create_task(self.watchLoop(user))
 
     async def watch(self, update: Update, context: CallbackContext) -> None:
@@ -581,13 +594,22 @@ class TooGoodToGoTelegram:
         await context.bot.send_message(chat_id=user.chat_id, text="Logged out!")
         await self.shutdown(update, context)
 
-    async def refresh_token(self, user: User, silent: bool=False) -> None:
+    async def refresh_token(
+        self,
+        user: User,
+        silent: bool = False,
+        force: bool = True,
+        update_device: bool = True,
+    ) -> None:
         try:
             user.api.updateAppVersion()
-            user.api.login()
-            if not silent:
-                await self.application.bot.send_message(chat_id=user.chat_id, text=f"🔄 Refreshed the tokens.", disable_notification=True)
-            user.api.setUserDevice()
+            refreshed = user.api.login(force_refresh=force)
+            if refreshed is not None:
+                user.forbidden_count = 0
+                if not silent:
+                    await self.application.bot.send_message(chat_id=user.chat_id, text=f"🔄 Refreshed the tokens.", disable_notification=True)
+                if update_device:
+                    user.api.setUserDevice()
         except TgtgConnectionError as error:
             await self.handleError(error, user)
         except Exception as error:
@@ -614,13 +636,13 @@ class TooGoodToGoTelegram:
 
     async def set_datadome(self, update: Update, context: CallbackContext) -> None:
         user = self.getUser(update)
-        #user.api.setCookie("")
         try:
             cookie_str = " ".join(context.args or [])
-            datadome_value = re.search(r'datadome=([^; ]+)', cookie_str).group(1) # type: ignore[union-attr]
-            user.api.setCookie("datadome", datadome_value)
+            user.api.setCookie("datadome", cookie_str)
+            user.forbidden_count = 0
+            user.api.failed_requests = 0
             await self.application.bot.send_message(chat_id=user.chat_id, text=f"Set the new datadome cookie", disable_notification=True)
-        except (AttributeError, TypeError):
+        except (ValueError, AttributeError, TypeError):
             await context.bot.send_message(chat_id=user.chat_id, text="Usage:\n/set_datadome captcha_response")
 
     async def shutdown(self, update: Update, context: CallbackContext) -> None:
@@ -664,8 +686,9 @@ class TooGoodToGoTelegram:
         await context.bot.send_message(chat_id=update.effective_chat.id, text=text) # type: ignore
 
     async def command_logger(self, update: Update, context: CallbackContext) -> None:
+        text = re.sub(r"datadome=[^;\"\s,}]+", "datadome=***", update.message.text or "") # type: ignore
         logging.info(
-            f"`{update.message.text}` --- chat:{update.effective_chat.id} | {update.effective_user.first_name}: {update.effective_user.id}") # type: ignore
+            f"`{text}` --- chat:{update.effective_chat.id} | {update.effective_user.first_name}: {update.effective_user.id}") # type: ignore
 
     async def setCommands(self) -> None:
         hints = [("/" + k.__name__, v) for k, v in self.commands.items()]
